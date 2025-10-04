@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Rice Pest Monitor App</title>
+    <style>
+        body { font-family: Arial; text-align: center; margin: 20px; }
+        #video, #uploadedImage { max-width: 600px; margin: 10px; border: 1px solid #ccc; }
+        button { margin: 10px; padding: 10px 20px; font-size: 16px; }
+    </style>
+</head>
+<body>
+<h1>Rice Pest Monitor App</h1>
+
+<input type="file" id="upload" accept="image/*"><br>
+<img id="uploadedImage" src="" alt=""><br>
+<button id="checkPest">Check Pest in Uploaded Image</button>
+
+<hr>
+<video id="video" autoplay></video><br>
+<button id="startCamera">Start Camera Monitoring</button>
+
+<hr>
+<h2>Past Pest Events</h2>
+<div id="events"></div>
+
+<script>
+const uploadInput = document.getElementById('upload');
+const uploadedImage = document.getElementById('uploadedImage');
+const checkPestBtn = document.getElementById('checkPest');
+const startCameraBtn = document.getElementById('startCamera');
+const video = document.getElementById('video');
+const eventsDiv = document.getElementById('events');
+
+let uploadedFile = null;
+
+// Load past events
+async function loadEvents() {
+    const res = await fetch('/api/events');
+    const data = await res.json();
+    eventsDiv.innerHTML = '';
+    data.forEach(ev => {
+        const img = document.createElement('img');
+        img.src = `/uploads/${ev.image_name}`;
+        img.style.width = '100px';
+        img.style.margin = '5px';
+        eventsDiv.appendChild(img);
+    });
+}
+loadEvents();
+
+// Handle image upload
+uploadInput.addEventListener('change', (e) => {
+    uploadedFile = e.target.files[0];
+    if(!uploadedFile) return;
+    const reader = new FileReader();
+    reader.onload = function(event) {
+        uploadedImage.src = event.target.result;
+    }
+    reader.readAsDataURL(uploadedFile);
+});
+
+// Placeholder pest detection
+async function detectPest(fileOrImage) {
+    const pests = ['Brown Planthopper', 'Stem Borer', 'Leaf Folder', 'Green Leafhopper', 'White Backed Planthopper'];
+    return pests[Math.floor(Math.random() * pests.length)];
+}
+
+// Check pest in uploaded image
+checkPestBtn.addEventListener('click', async () => {
+    if(!uploadedFile) { alert("Upload an image first"); return; }
+    const pestName = await detectPest(uploadedFile);
+    alert(`Detected Pest: ${pestName}`);
+
+    // Send to backend
+    const formData = new FormData();
+    formData.append('image', uploadedFile);
+    formData.append('pest_name', pestName);
+
+    await fetch('/api/upload', { method: 'POST', body: formData });
+    loadEvents();
+});
+
+// Camera monitoring
+startCameraBtn.addEventListener('click', async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    async function monitorFrame() {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        canvas.toBlob(async (blob) => {
+            const pestName = await detectPest(blob);
+            console.log(`Live detection: ${pestName}`);
+        }, 'image/jpeg');
+
+        requestAnimationFrame(monitorFrame);
+    }
+
+    video.addEventListener('playing', () => monitorFrame());
+});
+</script>
+</body>
+</html>
